@@ -113,13 +113,14 @@ python3 tests/examples.py --rediscover --replay archive-554 archive-861
 
 ## Known BB(6) examples
 
-The method grew out of the three proofs below. The numbers refer to the [25 December list of 465 representatives](https://wiki.bbchallenge.org/w/images/a/a3/BB6_holdouts_465.txt), counted from one. The example inputs contain only the transition tables. The search reads no machine-specific rules, saved checkpoints or known periods.
+The method grew out of the proofs for #403, #231 and #254. The fourth row shows how the idea can extend to a stream of mixed words. The numbers refer to the [25 December list of 465 representatives](https://wiki.bbchallenge.org/w/images/a/a3/BB6_holdouts_465.txt), counted from one. The example inputs contain only the transition tables. For the first three rows the general search reads no machine-specific rules, saved checkpoints or known periods.
 
-| Row | Machine ID | Earlier blank-tape proof | BusyCoq |
+| Row | Machine ID | Result and method | BusyCoq status |
 |---|---:|---|---|
 | [#403](examples/403.tm) | 151599 | [Repeatable suffix](https://github.com/BGGBacioiuC/bb6-151599-returns/tree/main/151599) | [PR #166](https://github.com/ccz181078/busycoq/pull/166) |
 | [#231](examples/231.tm) | 81504 | [Shared 50-visit return](https://github.com/BGGBacioiuC/bb6-81504-92364) | [PR #167](https://github.com/ccz181078/busycoq/pull/167) |
 | [#254](examples/254.tm) | 92364 | [Reflected companion](https://github.com/BGGBacioiuC/bb6-81504-92364) | [PR #167](https://github.com/ccz181078/busycoq/pull/167) |
+| [#299](examples/299.tm) | 106785 | [Shifted stream and 646-cell return](https://github.com/BGGBacioiuC/bb6-106785) | [Conditional theorem](https://github.com/BGGBacioiuC/bb6-106785/tree/main/busycoq) · two long calculations remain in Rocq |
 
 On #403 the general search finds a return after 134,217,728 prefix events and 114,793,121 loop events. The loop needs 1,193 bits of the irregular side and adds 4,066,556 copies of `10100011`. The specialized proof counts arithmetic rounds differently.
 
@@ -139,6 +140,18 @@ python3 tests/examples.py --rediscover --replay "$n"
 ```
 
 For a faster check, [compile the two short return proofs](docs/rocq.md#two-long-prefixes-with-short-returns). The kernel checks the repeating part of each run, conditional on reaching its starting frame. See the linked blank-tape proofs for reachability.
+
+### #299 uses a shifted stream
+
+The ordinary search expects copies of one block. On [#299](examples/299.tm), a trip across the right side moves an entire stream of mixed words two cells to the right. The [specialized checker](https://github.com/BGGBacioiuC/bb6-106785) uses the return idea with a different rule for that side, inspired by [ShiftLoop for #177](https://github.com/ccz181078/busycoq/pull/168).
+
+Starting from blank, the C++ check reaches a specific 646-cell edge. Starting with only that edge and the rule for the stream, it recovers the edge after 607,067,261 trips without reading hidden data. Both C++ checks passed. Rocq verifies the induction and short samples. **The two full computations remain open in Rocq.** Use the separate replay below. This example has no `BRD1` certificate.
+
+```sh
+git clone https://github.com/BGGBacioiuC/bb6-106785.git
+cmp examples/299.tm bb6-106785/machine.tm
+(cd bb6-106785 && bash verify.sh quick && bash verify.sh replay)
+```
 
 ## Why forgetting old tape is safe
 
@@ -160,6 +173,6 @@ make test-proof     # optional, requires Coq 8.20.1
 
 `make test` includes raw-step comparisons, malformed and altered certificates, mirrored machines, and the BB(1) through BB(5) champions as halting controls. Long replays are opt-in. Use `python3 tests/examples.py --replay 403` to reproduce the longer check and `--rediscover` to regenerate a certificate from the table.
 
-The [Rocq guide](docs/rocq.md) explains full proofs for small runs, conditional loop proofs for long prefixes, individual rewrite proofs, and the optional BusyCoq bridge. The large examples above have separate formal proofs. This exporter cannot replay billions of events in the kernel.
+The [Rocq guide](docs/rocq.md) explains full proofs for small runs, conditional loop proofs for long prefixes, individual rewrite proofs, and the optional BusyCoq bridge. The three original machines have separate formal proofs. The #299 repository documents the remaining checks for that machine. This exporter cannot replay billions of events in the kernel.
 
 Developed by BGGBacioiuC with AI assistance. This is an independent research tool.
