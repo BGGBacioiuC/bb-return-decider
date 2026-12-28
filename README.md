@@ -88,6 +88,29 @@ Read the **result column** for each machine. The wrapper exits successfully for 
 
 Before announcing a result, confirm the exact transition table against the current list and search for existing proofs. List positions change. A successful software replay is useful evidence for a candidate exclusion. A project may require a kernel-checked blank-tape proof in its own model before updating its list.
 
+## Try two archived machines
+
+These make quick six-state tests. They were **already proved non-halting** and come from the [November 2025 list of 1,534 machines](https://wiki.bbchallenge.org/w/images/0/02/BB6_holdouts_1534.txt). Use that list's row numbers here. The Christmas list uses different numbering.
+
+```sh
+cat examples/archive-554.tm examples/archive-861.tm > archive.txt
+./bb-return --input archive.txt --out archive-demo
+cat archive-demo/summary.tsv
+```
+
+Both rows should say `REPLAYED_NONHALT` at default settings. These are one transition graph with two starting states. Relabeling ABCDEF as EFABCD carries the first graph to the second, so starting the second in A corresponds to starting the first in C. Both increase the reserve by 3,587 blocks and move the boundary 14,553 cells. The program chose different placements of the repeated word and counts different numbers of events.
+
+| Old row | Events before return begins | Events in loop | Bits required | Earlier BusyCoq proof |
+|---|---:|---:|---:|---|
+| [#554](examples/archive-554.tm) | 131,072 | 75,253 | 1,218 | [nonhalt152](https://github.com/ccz181078/busycoq/blob/d5319045253fda8ea513da0f3d668e98a7c6af0d/verify/FARv1.v#L458-L459) |
+| [#861](examples/archive-861.tm) | 131,072 | 77,960 | 985 | [nonhalt153](https://github.com/ccz181078/busycoq/blob/d5319045253fda8ea513da0f3d668e98a7c6af0d/verify/FARv1.v#L461-L462) |
+
+BusyCoq's proof statements reflect the tape, swapping L and R in the original strings. To regenerate both witnesses from the tables, compare them byte for byte with the [saved examples](examples/returns) and replay them independently, run
+
+```sh
+python3 tests/examples.py --rediscover --replay archive-554 archive-861
+```
+
 ## Known BB(6) examples
 
 The method grew out of the three proofs below. The numbers refer to the [25 December list of 465 representatives](https://wiki.bbchallenge.org/w/images/a/a3/BB6_holdouts_465.txt), counted from one. The example inputs contain only the transition tables. The search reads no machine-specific rules, saved checkpoints or known periods.
