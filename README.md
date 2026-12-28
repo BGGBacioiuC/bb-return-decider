@@ -117,10 +117,10 @@ The method grew out of the proofs for #403, #231 and #254. The fourth row shows 
 
 | Row | Machine ID | Result and method | BusyCoq status |
 |---|---:|---|---|
-| [#403](examples/403.tm) | 151599 | [Repeatable suffix](https://github.com/BGGBacioiuC/bb6-151599-returns/tree/main/151599) | [PR #166](https://github.com/ccz181078/busycoq/pull/166) |
-| [#231](examples/231.tm) | 81504 | [Shared 50-visit return](https://github.com/BGGBacioiuC/bb6-81504-92364) | [PR #167](https://github.com/ccz181078/busycoq/pull/167) |
-| [#254](examples/254.tm) | 92364 | [Reflected companion](https://github.com/BGGBacioiuC/bb6-81504-92364) | [PR #167](https://github.com/ccz181078/busycoq/pull/167) |
-| [#299](examples/299.tm) | 106785 | [Shifted stream and 646-cell return](https://github.com/BGGBacioiuC/bb6-106785) | [Conditional theorem](https://github.com/BGGBacioiuC/bb6-106785/tree/main/busycoq) · two long calculations remain in Rocq |
+| [#403](examples/403.tm) | 151599 | [Repeatable suffix](https://github.com/BGGBacioiuC/bb6-151599-returns/tree/main/151599) | [Merged PR #166](https://github.com/ccz181078/busycoq/pull/166) |
+| [#231](examples/231.tm) | 81504 | [Shared 50-visit return](https://github.com/BGGBacioiuC/bb6-81504-92364) | [Merged PR #167](https://github.com/ccz181078/busycoq/pull/167) |
+| [#254](examples/254.tm) | 92364 | [Reflected companion](https://github.com/BGGBacioiuC/bb6-81504-92364) | [Merged PR #167](https://github.com/ccz181078/busycoq/pull/167) |
+| [#299](examples/299.tm) | 106785 | [Shifted stream and 646-cell return](https://github.com/BGGBacioiuC/bb6-106785) | [Conditional theorem](https://github.com/BGGBacioiuC/bb6-106785/tree/main/busycoq) · independent C++ replay passed |
 
 On #403 the general search finds a return after 134,217,728 prefix events and 114,793,121 loop events. The loop needs 1,193 bits of the irregular side and adds 4,066,556 copies of `10100011`. The specialized proof counts arithmetic rounds differently.
 
@@ -145,12 +145,17 @@ For a faster check, [compile the two short return proofs](docs/rocq.md#two-long-
 
 The ordinary search expects copies of one block. On [#299](examples/299.tm), a trip across the right side moves an entire stream of mixed words two cells to the right. The [specialized checker](https://github.com/BGGBacioiuC/bb6-106785) uses the return idea with a different rule for that side, inspired by [ShiftLoop for #177](https://github.com/ccz181078/busycoq/pull/168).
 
-Starting from blank, the C++ check reaches a specific 646-cell edge. Starting with only that edge and the rule for the stream, it recovers the edge after 607,067,261 trips without reading hidden data. Both C++ checks passed. Rocq verifies the induction and short samples. **The two full computations remain open in Rocq.** Use the separate replay below. This example has no `BRD1` certificate.
+**Machine 106785 has an independently reproduced computational non-halting result.** The blank run reaches a 646-cell edge after 1,073,741,824 trips. With only those cells and the stream rule, the isolated run returns to the same edge and state C after 607,067,261 more trips. It never consults the hidden data. A [Linux replay of the original snapshot](https://github.com/BGGBacioiuC/bb6-106785/blob/main/verification/README.md#independent-replay) matched both runs, including their intermediate counters.
+
+Rocq checks the stream rule, the induction and the [last 3,197 trips from a specified 597-cell input](https://github.com/BGGBacioiuC/bb6-106785/blob/main/proof/Links299.v). **Two long paths remain to be verified in Rocq.** The current theorem is conditional, so this row stays separate from the three merged results.
+
+Use the commands below from the decider root. This case uses its own replay format. It has no `BRD1` certificate.
 
 ```sh
 git clone https://github.com/BGGBacioiuC/bb6-106785.git
 cmp examples/299.tm bb6-106785/machine.tm
 (cd bb6-106785 && bash verify.sh quick && bash verify.sh replay)
+(cd bb6-106785 && bash verify.sh rocq)  # optional, requires Coq 8.20.1
 ```
 
 ## Why forgetting old tape is safe
