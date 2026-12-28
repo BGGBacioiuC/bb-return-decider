@@ -1,0 +1,194 @@
+#!/usr/bin/env python3
+"""Find and independently check periodic tape returns, one table at a time."""
+import argparse
+import csv
+import datetime
+import itertools
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+import time
+
+ROOT = Path(__file__).resolve().parent
+LIMITS = {
+    "events": (1, 10**12, "main search events per table (default 1000000)"),
+    "seconds": (1, 604800, "search seconds per table (default 60, soft deadline)"),
+    "width": (1, 2**20, "maximum saved suffix in bits (default 8192)"),
+    "memory": (4, 4096, "packed search tape budget in MiB (default 192)"),
+    "walk": (1, 10**8, "max left steps per event (default 100000000)"),
+    "sample": (0, 10**7, "raw steps for pattern detection (default 100000)"),
+    "unit-limit": (1, 32, "max length of a repeated word (default 16)"),
+    "patterns": (1, 128, "number of wall guesses to try (default 4)"),
+    "pick": (1, 512, "force a numbered hypothesis from --verbose"),
+    "pilot": (1, 10**6, "events per pilot run (default 2048)"),
+    "progress": (1, 10**12, "log progress every N events"),
+}
+FIELDS = ("line", "table", "result", "search_s", "check_s", "events", "raw",
+          "blocks", "unit", "side", "prefix", "loop", "width", "gain", "shift",
+          "certificate", "frame", "log")
+
+
+def options():
+    p = argparse.ArgumentParser(description=__doc__,
+        epilog="Results are local. A replay is software evidence. UNKNOWN has no halting implication.")
+    p.add_argument("table", nargs="?", help="standard binary TM table (use -- before a leading dash)")
+    p.add_argument("--input", type=Path, help="text file, one table per line")
+    p.add_argument("--row", type=int, help="select one physical line of --input, counting from 1")
+    p.add_argument("--out", type=Path, help="new directory for evidence (default runs/<timestamp>)")
+    p.add_argument("--verbose", action="store_true", help="show and log the pilot runs")
+    p.add_argument("--check-seconds", type=int, help="optional independent replay timeout")
+    for flag, (_, _, help_text) in LIMITS.items():
+        p.add_argument("--"+flag, type=int, help=help_text)
+    a = p.parse_args()
+    if (a.input is None) == (a.table is None):
+        p.error("supply exactly one table or --input")
+    if a.row is not None and (a.input is None or a.row < 1):
+        p.error("--row requires --input and a positive line number")
+    if a.check_seconds is not None and not 1 <= a.check_seconds <= 604800:
+        p.error("--check-seconds must be in 1..604800")
+    flags = []
+    for flag, (lo, hi, _) in LIMITS.items():
+        n = getattr(a, flag.replace("-", "_"))
+        if n is not None:
+            if not lo <= n <= hi:
+                p.error(f"--{flag} must be in {lo}..{hi}")
+            flags.extend(("--"+flag, str(n)))
+    if a.verbose:
+        flags.append("--verbose")
+    return a, flags
+
+
+def tables(args):
+    if args.input is None:
+        yield 1, args.table.strip()
+        return
+    with args.input.open(encoding="utf-8-sig") as src:
+        for i, line in enumerate(src, 1):
+            if args.row is not None:
+                if i < args.row:
+                    continue
+                if i > args.row:
+                    break
+            table = line.partition("#")[0].strip()
+            if table:
+                yield i, table
+
+
+def valid_table(table):
+    rows = table.split("_")
+    return 1 <= len(rows) <= 6 and all(
+        re.fullmatch(r"(?:---|HHH|[01][LR][A-" + chr(64+len(rows)) + r"Z]){2}", row)
+        for row in rows)
+
+
+def run_one(num, table, a, flags, out):
+    name = f"{num:06}"
+    cert = out/(name+".cert")
+    logfile = out/(name+".log")
+    row = dict(line=num, table=table if valid_table(table) else "<invalid>",
+               result="ERROR", log=logfile.name)
+    with logfile.open("x", encoding="utf-8") as log:
+        def record(text, show=False):
+            log.write(text.rstrip()+"\n")
+            log.flush()
+            if show:
+                print(f"[{num}] {text.rstrip()}", file=sys.stderr, flush=True)
+
+        if not valid_table(table):
+            record("Expected a complete 1 to 6 state binary table.", True)
+            return row
+        command = [str(ROOT/"build/search"), table, *flags, "-o", str(cert)]
+        record("search "+json.dumps([table, *flags]))
+        start = time.monotonic()
+        with subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                              text=True, encoding="utf-8") as proc:
+            for msg in proc.stderr:
+                record(msg, a.verbose or msg.startswith(("ERROR", "events=")))
+                if msg.startswith("selected "):
+                    row["side"] = msg.split()[1]
+                    row["unit"] = re.search(r"\bunit=(\S+)", msg)[1]
+                if msg.startswith(("CANDIDATE ", "UNKNOWN ", "HALTED ")):
+                    values = dict(re.findall(r"(\w+)=(\d+)", msg))
+                    for key in ("events", "raw", "blocks"):
+                        if key in values:
+                            row[key] = values[key]
+                    if "defined_steps" in values:
+                        row["raw"] = values["defined_steps"]
+            status = proc.wait()
+        row["search_s"] = f"{time.monotonic()-start:.3f}"
+        if status != 0:
+            row["result"] = {1:"UNKNOWN", 3:"HALTED"}.get(status,"ERROR")
+            return row
+        row["result"] = "UNVERIFIED"
+        if not cert.is_file():
+            record("Missing search certificate.", True)
+            return row
+        row["certificate"] = cert.name
+        try:
+            with cert.open("r", encoding="ascii") as f:
+                header, interval = f.readline(1024).split(), f.readline(1024).split()
+        except UnicodeError:
+            header, interval = [], []
+        if len(header) != 8 or len(interval) != 7 or header[:2] != ["BRD1", table]:
+            record("Malformed search certificate.", True)
+            return row
+        row["side"], row["unit"] = header[2], header[4]
+        for key, value in zip(("prefix", "loop", "width", "gain", "shift"), interval):
+            row[key] = value
+        cap = str(max(50000000, a.events or 0))
+        command = [str(ROOT/"build/check"), str(cert), table, "--max-events", cap, "--show-loop"]
+        record("check "+json.dumps([cert.name, table, "--max-events", cap, "--show-loop"]))
+        start = time.monotonic()
+        try:
+            result = subprocess.run(command, capture_output=True, text=True,
+                                    timeout=a.check_seconds)
+        except subprocess.TimeoutExpired:
+            record("Independent replay exceeded --check-seconds.", True)
+        else:
+            status, _, info = result.stdout.partition("\n")
+            record(status + "\n" + result.stderr, True)
+            if result.returncode == 0 and status.startswith("PASS nonhalting "+table+" "):
+                row["result"] = "REPLAYED_NONHALT"
+                if info.startswith("BRL1 "+table+" "):
+                    path = out / (name+".loop")
+                    with path.open("x", encoding="ascii") as f:
+                        f.write(info)
+                    row["frame"] = path.name
+        row["check_s"] = f"{time.monotonic()-start:.3f}"
+    return row
+
+
+def main():
+    a, flags = options()
+    for executable in ("search", "check"):
+        if not (ROOT/"build"/executable).is_file():
+            sys.exit("Run make first.")
+    data = tables(a)
+    first = next(data, None)
+    if first is None:
+        sys.exit("No table selected. Check the file or line number.")
+    out = a.out or Path("runs")/datetime.datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+    out.mkdir(parents=True, exist_ok=False)
+    print(f"Writing {out}/summary.tsv", file=sys.stderr, flush=True)
+    failed = False
+    with (out/"summary.tsv").open("x", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=FIELDS, dialect="excel-tab", lineterminator="\n")
+        writer.writeheader()
+        for num, table in itertools.chain([first], data):
+            row = run_one(num, table, a, flags, out)
+            writer.writerow(row)
+            f.flush()
+            summary = " ".join(f"{key}={row[key]}" for key in
+                               ("search_s","check_s","events","raw","loop","gain") if key in row)
+            print(f"[{num}] {row['result']} {summary}", flush=True)
+            failed |= row["result"] in ("ERROR", "UNVERIFIED")
+    return 2 if failed else 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except (OSError, UnicodeError) as e:
+        sys.exit(f"ERROR {e}")

@@ -1,0 +1,13 @@
+/build/
+*.cert
+*.log
+*.tmp
+*.vo
+*.vos
+*.vok
+*.glob
+.*.aux
+.lia.cache
+__pycache__/
+.DS_Store
+/runs/
