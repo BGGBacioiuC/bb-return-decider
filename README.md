@@ -120,7 +120,7 @@ The method grew out of the proofs for #403, #231 and #254. The fourth row shows 
 | [#403](examples/403.tm) | 151599 | [Repeatable suffix](https://github.com/BGGBacioiuC/bb6-151599-returns/tree/main/151599) | [Merged PR #166](https://github.com/ccz181078/busycoq/pull/166) |
 | [#231](examples/231.tm) | 81504 | [Shared 50-visit return](https://github.com/BGGBacioiuC/bb6-81504-92364) | [Merged PR #167](https://github.com/ccz181078/busycoq/pull/167) |
 | [#254](examples/254.tm) | 92364 | [Reflected companion](https://github.com/BGGBacioiuC/bb6-81504-92364) | [Merged PR #167](https://github.com/ccz181078/busycoq/pull/167) |
-| [#299](examples/299.tm) | 106785 | [Shifted stream and 646-cell return](https://github.com/BGGBacioiuC/bb6-106785) | [Conditional theorem](https://github.com/BGGBacioiuC/bb6-106785/tree/main/busycoq) · independent C++ replay passed |
+| [#299](examples/299.tm) | 106785 | [Shifted stream and 288-cell return](https://github.com/BGGBacioiuC/bb6-106785) | [PR #169](https://github.com/ccz181078/busycoq/pull/169) · [Rocq theorem](https://github.com/BGGBacioiuC/bb6-106785/blob/main/certificate/BB6Stream.v) |
 
 On #403 the general search finds a return after 134,217,728 prefix events and 114,793,121 loop events. The loop needs 1,193 bits of the irregular side and adds 4,066,556 copies of `10100011`. The specialized proof counts arithmetic rounds differently.
 
@@ -143,20 +143,22 @@ For a faster check, [compile the two short return proofs](docs/rocq.md#two-long-
 
 ### #299 uses a shifted stream
 
-The ordinary search expects copies of one block. On [#299](examples/299.tm), a trip across the right side moves an entire stream of mixed words two cells to the right. The [specialized checker](https://github.com/BGGBacioiuC/bb6-106785) uses the return idea with a different rule for that side, inspired by [ShiftLoop for #177](https://github.com/ccz181078/busycoq/pull/168).
+[Machine 106785](examples/299.tm) is **non-halting from blank**. The [Rocq proof](https://github.com/BGGBacioiuC/bb6-106785/blob/main/certificate/BB6Stream.v) and [BusyCoq PR #169](https://github.com/ccz181078/busycoq/pull/169) show how to adapt the return argument when the far side contains a mixture of words.
 
-**Machine 106785 has an independently reproduced computational non-halting result.** The blank run reaches a 646-cell edge after 1,073,741,824 trips. With only those cells and the stream rule, the isolated run returns to the same edge and state C after 607,067,261 more trips. It never consults the hidden data. A [Linux replay of the original snapshot](https://github.com/BGGBacioiuC/bb6-106785/blob/main/verification/README.md#independent-replay) matched both runs, including their intermediate counters.
+The general search expects copies of one block. Here, a trip across the right stream puts `10` in front of the same stream. A [specialized checker](https://github.com/BGGBacioiuC/bb6-106785/tree/main/certificate) verifies that rule and follows the cells near the head. [ShiftLoop for #177](https://github.com/ccz181078/busycoq/pull/168) inspired this approach.
 
-Rocq checks the stream rule, the induction and the [last 3,197 trips from a specified 597-cell input](https://github.com/BGGBacioiuC/bb6-106785/blob/main/proof/Links299.v). **Two long paths remain to be verified in Rocq.** The current theorem is conditional, so this row stays separate from the three merged results.
+At a cut 416 raw steps from blank, start counting stream trips. After 43,056,149 trips a particular 288-cell left edge suffices. Another 607,067,261 trips restore that edge, state C and the stream property. Each segment works for any older tape satisfying its entry conditions, so the same proof applies again.
 
-Use the commands below from the decider root. This case uses its own replay format. It has no `BRD1` certificate.
+This example has no `BRD1` certificate. From the decider root, compare the table and try the short controls, then run the full proof if you have Coq 8.20.1 and the native compiler.
 
 ```sh
 git clone https://github.com/BGGBacioiuC/bb6-106785.git
 cmp examples/299.tm bb6-106785/machine.tm
-(cd bb6-106785 && bash verify.sh quick && bash verify.sh replay)
-(cd bb6-106785 && bash verify.sh rocq)  # optional, requires Coq 8.20.1
+(cd bb6-106785 && bash verify.sh engine)
+(cd bb6-106785 && JOBS=2 bash verify.sh full)
 ```
+
+With C++17 and Python 3.9+, `(cd bb6-106785 && bash verify.sh replay288)` runs the separate computational check. The [independent Linux replay](https://github.com/BGGBacioiuC/bb6-106785/blob/main/verification/README.md#independent-replay) covers the earlier 646-cell experiment. This example needs a machine-specific stream rule. The general CLI does not infer that rule from `examples/299.tm`.
 
 ## Why forgetting old tape is safe
 
@@ -178,6 +180,6 @@ make test-proof     # optional, requires Coq 8.20.1
 
 `make test` includes raw-step comparisons, malformed and altered certificates, mirrored machines, and the BB(1) through BB(5) champions as halting controls. Long replays are opt-in. Use `python3 tests/examples.py --replay 403` to reproduce the longer check and `--rediscover` to regenerate a certificate from the table.
 
-The [Rocq guide](docs/rocq.md) explains full proofs for small runs, conditional loop proofs for long prefixes, individual rewrite proofs, and the optional BusyCoq bridge. The three original machines have separate formal proofs. The #299 repository documents the remaining checks for that machine. This exporter cannot replay billions of events in the kernel.
+The [Rocq guide](docs/rocq.md) explains full proofs for small runs, conditional loop proofs for long prefixes, individual rewrite proofs, and the optional BusyCoq bridge. All four examples have separate formal proofs. The [#299 certificate](https://github.com/BGGBacioiuC/bb6-106785/tree/main/certificate) uses a specialized block interpreter. This exporter cannot replay billions of events in the kernel.
 
 Developed by BGGBacioiuC with AI assistance. This is an independent research tool.
