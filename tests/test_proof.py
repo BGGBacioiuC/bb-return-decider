@@ -1,4 +1,4 @@
-"""Compile machine-specific theorems from fresh, tiny BRD1 proposals."""
+"""Compile machine-specific theorems from small BRD1 proposals and longer return examples."""
 from pathlib import Path
 import subprocess
 import sys
@@ -70,5 +70,16 @@ with tempfile.TemporaryDirectory() as work:
             short = src.replace(" 1 true).", " 0 true).")
             assert short != src
             compile_file("HiddenRead", short, fail=True)
-    call(coqchk, "-silent", *cases, "BulkOnly", *(x+"Loop" for x in cases))
+    pair = []
+    for row in ("231", "254"):
+        examples = ROOT/"examples"
+        table = (examples/(row+".tm")).read_text().strip()
+        result = export(examples/"returns"/(row+".brd"), table, "--loop-from",
+                        examples/"returns"/(row+".loop"), "--fuel", "8192")
+        assert "Theorem nonhalt_if_reached : reaches_frame ->" in result
+        assert "Theorem nonhalt :" not in result
+        name = "Pair"+row
+        compile_file(name, result)
+        pair.append(name)
+    call(coqchk, "-silent", *cases, "BulkOnly", *(x+"Loop" for x in cases), *pair)
 print("Standalone proofs, rejection tests and coqchk passed.")

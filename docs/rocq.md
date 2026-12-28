@@ -43,6 +43,20 @@ The checked theorem has a premise. On the example, reachability requires state A
 
 For a new case use the `.loop` saved by the wrapper. To reconstruct that file from a certificate, capture the second line of a **successful** `build/check ... --show-loop` run. A frame by itself cannot establish reachability. [The certificate guide](certificate.md) explains the orientation and the guard calculation.
 
+### Two long prefixes with short returns
+
+The paired examples reach a 108-event loop after more than six billion events. The files below contain only the part of the irregular tape used in the loop. Use a larger explicit excursion budget for these two machines.
+
+```sh
+for n in 231 254; do
+  python3 tools/to_rocq.py "examples/returns/$n.brd" "$(cat examples/$n.tm)" \
+    --loop-from "examples/returns/$n.loop" --fuel 8192 -o "build/rocq/Local$n.v" || exit 1
+done
+(cd build/rocq && coqc -q Local231.v && coqc -q Local254.v && coqchk -silent Local231 Local254)
+```
+
+Both conclusions are conditional. Check `Print Assumptions` and the `reaches_frame` premise separately. A theorem with an explicit premise can be closed under the global context. The C++ replay starts at blank and covers the prefix. The [specialized Rocq proofs](https://github.com/BGGBacioiuC/bb6-81504-92364) prove non-halting from blank independently.
+
 ## Prove the repeating rewrites of a large machine
 
 ```sh

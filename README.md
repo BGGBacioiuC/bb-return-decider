@@ -129,6 +129,17 @@ build/check examples/returns/403.brd "$(cat examples/403.tm)" --max-events 30000
 
 The included [certificate](examples/returns/403.brd) is a compact recipe for replay. The verifier still executes all 249,010,849 events. Its default cap is 50 million, so the larger limit above is intentional.
 
+On **#231 and #254**, the two searches independently pick opposite sides of the tape. Each finds a sufficient 124-bit pattern at event 6,124,339,200. The pattern returns 108 events later, the cut moves 25 cells and the reserve gains 25 ones. The earlier proofs count 50 visits using different boundaries. Neither count is a claim of minimal period.
+
+To reproduce the long runs on either table, choose its row number. On the development Mac, a search took about 17 minutes and independent replay about 29 minutes per machine. Both raw step counts exceed 64 bits.
+
+```sh
+n=231  # or 254
+python3 tests/examples.py --rediscover --replay "$n"
+```
+
+For a faster check, [compile the two short return proofs](docs/rocq.md#two-long-prefixes-with-short-returns). The kernel checks the repeating part of each run, conditional on reaching its starting frame. See the linked blank-tape proofs for reachability.
+
 ## Why forgetting old tape is safe
 
 Imagine moving a boundary along the tape. On one side is irregular data. The other side has a short prefix, repeated copies of one word, a fixed ending and blanks. The copy count is the reserve.
